@@ -8,6 +8,10 @@
 
 摄像头权限要求安全上下文。file://、普通 http:// 和部分内置预览地址无法打开前摄。MediaPipe WASM 和官方模型来自 jsDelivr 与 Google Storage，首次打开需要网络。
 
+## Supabase 自动上传
+
+测试完成后，结果页会自动向 Supabase `gaze_sessions` 表提交一条记录。摄像头画面不会上传。先在 Supabase SQL Editor 执行 `supabase-schema.sql`，再将 Project Settings > API 中的 Project URL 和 publishable anon key 填入 `supabase-config.js`。不要填写 `service_role` key。未配置时页面仍可正常测试，并保留 CSV 和 JSON 下载。
+
 ## 使用
 
 填写受试者信息，允许前置摄像头，横放手机，跟随绿色圆点完成校准，然后完成练习和两组正式试次。结果页支持下载 CSV 和 JSON。
