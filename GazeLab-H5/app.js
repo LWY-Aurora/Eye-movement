@@ -7,6 +7,20 @@ const $=id=>document.getElementById(id),sleep=ms=>new Promise(r=>setTimeout(r,ms
 const d=new Date();$("date").value=d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
 document.querySelectorAll(".task").forEach(b=>b.onclick=()=>{document.querySelectorAll(".task").forEach(x=>x.classList.remove("active"));b.classList.add("active");S.task=b.dataset.task});
 function show(id){document.querySelectorAll(".page").forEach(x=>x.classList.add("hidden"));$(id).classList.remove("hidden")}
+function landscape(){return window.innerWidth>window.innerHeight}
+async function requestLandscape(){
+  try{
+    if(document.documentElement.requestFullscreen&&!document.fullscreenElement)await document.documentElement.requestFullscreen();
+  }catch(_){ }
+  try{await screen.orientation?.lock?.("landscape")}catch(_){ }
+}
+async function waitLandscape(){
+  const hint=$("orientationHint");
+  if(landscape()){hint.classList.add("hidden");return}
+  hint.classList.remove("hidden");
+  while(!landscape())await sleep(250);
+  hint.classList.add("hidden");
+}
 function eye(g,a,b,i){const l=g[a],r=g[b],p=g[i],w=Math.hypot(r.x-l.x,r.y-l.y);return((p.x-l.x)*(r.x-l.x)+(p.y-l.y)*(r.y-l.y))/(w*w)}
 function sample(res){const f=res.faceLandmarks?.[0];if(!f)return{issue:"face"};const l=eye(f,33,133,468),r=eye(f,362,263,473);return{t:performance.now(),g:(l+r)/2,issue:""}}
 async function init(){
@@ -27,7 +41,32 @@ function pos(g,c){const x=g-c.c;return x*(c.r-c.c)>0?x/(c.r-c.c):-x/(c.l-c.c)}
 function first(fs,c,b){let p=null;for(const f of fs){const x=pos(f.g-b,c),s=x>.30?1:x<-.30?-1:0;if(s&&p&&p.s===s&&f.t-p.t<260)return p;p={s,t:f.t}}const v=fs.map(f=>({f,x:Math.abs(pos(f.g-b,c))})).sort((a,b)=>b.x-a.x)[0];return v&&v.x>.24?{...v.f,s:pos(v.f.g-b,c)>0?1:-1}:null}
 function score(tr){const e=tr.events,st=e.cue||e.go,all=S.frames.filter(f=>f.t>=st&&f.t<e.end),pre=S.frames.filter(f=>f.t>=st-400&&f.t<st);if(pre.length<2||all.length<4)return"quality";const b=med(pre.map(f=>f.g))-S.cal.c,h=first(all,S.cal,b);if(!h)return"no_response";tr.first=h.s;tr.rt=h.t-e.go;return h.s===tr.expected?"correct":"wrong"}
 async function dot(side){$("calDot").style.left=(50+side*34)+"%";$("calDot").style.display="block";await sleep(1400)}
-async function calibrate(){ $("calibrate").disabled=true;S.frames=[];S.recording=true;const gs=[];for(const side of[0,-1,1,1,-1,0]){await dot(side);gs.push(S.frames.splice(0))}S.recording=false;try{S.cal=fit(gs);$("setupTitle").textContent="校准通过";$("setupText").textContent="可以开始任务";$("calibrate").textContent="进入任务";$("calibrate").disabled=false;$("calibrate").onclick=()=>block(0)}catch(e){$("setupText").textContent=e.message;$("calibrate").disabled=false}}
+async function calibrate(){
+  $("calibrate").disabled=true;
+  $("setupPanel").classList.add("hidden");
+  $("stopSetup").classList.add("hidden");
+  $("calibrationStatus").classList.remove("hidden");
+  $("calibrationStatus").textContent="正在准备横屏校准…";
+  await requestLandscape();
+  await waitLandscape();
+  $("calibrationStatus").textContent="正在校准，请跟随绿色圆点";
+  S.frames=[];S.recording=true;const gs=[];
+  try{
+    for(const side of[0,-1,1,1,-1,0]){await dot(side);gs.push(S.frames.splice(0))}
+    S.recording=false;S.cal=fit(gs);
+    $("calibrationStatus").textContent="校准完成，准备进入任务…";
+    await sleep(500);
+    $("calibrationStatus").classList.add("hidden");
+    block(0);
+  }catch(e){
+    S.recording=false;
+    $("calibrationStatus").classList.add("hidden");
+    $("setupPanel").classList.remove("hidden");
+    $("stopSetup").classList.remove("hidden");
+    $("setupText").textContent=e.message||String(e);
+    $("calibrate").disabled=false;
+  }
+}
 function random(a){return a[0]+Math.floor(Math.random()*(a[1]-a[0]+1))}
 function block(n){show("task");$("blockPanel").style.display="block";$("blockLabel").textContent=n?"正式第 "+n+" 组":"练习";$("blockTitle").textContent=(n?24:8)+" 次";$("blockText").textContent=P[S.task].name+"。白点出现时看中央，仅移动眼睛。";$("blockStart").onclick=()=>run(n)}
 async function phase(ms,fix,side,e,key){e[key]=performance.now();$("stimDot").style.display=fix||side?"block":"none";$("stimDot").style.background=fix?"#fff":"#ffca59";$("stimDot").style.left=(50+side*34)+"%";await sleep(ms)}
@@ -49,6 +88,7 @@ $("start").onclick=async()=>{
 };
 $("calibrate").onclick=calibrate;
 $("stopSetup").onclick=()=>{S.stream?.getTracks().forEach(t=>t.stop());show("home")};$("backHome").onclick=()=>show("home");
+window.addEventListener("orientationchange",()=>{if($("setup")&&!$("setup").classList.contains("hidden")&&landscape())$("orientationHint").classList.add("hidden")});
 $("downloadJson").onclick=()=>download("gaze-"+Date.now()+".json",JSON.stringify({subject:$("subject").value,date:$("date").value,sex:$("sex").value,age:$("age").value,task:S.task,calibration:S.cal,trials:S.trials},null,2),"application/json");
 $("downloadCsv").onclick=()=>download("gaze-"+Date.now()+".csv",["block,index,side,expected,status,rt"].concat(S.trials.map(x=>[x.block,x.index,x.side,x.expected,x.status,x.rt||""].join(","))).join("\n"),"text/csv");
 
