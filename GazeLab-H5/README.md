@@ -1,6 +1,6 @@
 # 眼跳实验室 H5 版
 
-这是方案 A 的网页版本。参与者使用微信扫描网页二维码，在 iPhone 微信内的网页环境中打开。网页使用浏览器摄像头和 MediaPipe Face Landmarker，绕过微信小程序的 wx.createInferenceSession。
+这是方案 A 的网页版本。参与者使用微信扫描网页二维码，在 iPhone 微信内的网页环境中打开。网页使用浏览器摄像头和 MediaPipe Face Landmarker，绕过微信小程序的 wx.createInferenceSession。MediaPipe 通过官方 Vision ESM bundle 加载。
 
 ## 部署
 
