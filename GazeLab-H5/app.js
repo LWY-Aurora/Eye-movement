@@ -1,4 +1,6 @@
-import {FaceLandmarker,FilesetResolver} from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22/+esm";
+// The package root no longer serves the old +esm entry point. Use the
+// documented ESM bundle so the page can bind its controls before camera use.
+import {FaceLandmarker,FilesetResolver} from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22-rc.20250304/vision_bundle.mjs";
 const MODEL="https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
 const P={anti:{name:"反眼跳",fix:[1000,1500],cue:0,delay:0,response:900,feedback:0,iti:[800,1200]},memory:{name:"记忆导向眼跳",fix:[800,1000],cue:180,delay:1000,response:1000,feedback:600,iti:[1000,1500]}};
 const $=id=>document.getElementById(id),sleep=ms=>new Promise(r=>setTimeout(r,ms)),S={task:"anti",frames:[],trials:[],cal:null,stream:null,landmarker:null,recording:false};
@@ -7,7 +9,17 @@ document.querySelectorAll(".task").forEach(b=>b.onclick=()=>{document.querySelec
 function show(id){document.querySelectorAll(".page").forEach(x=>x.classList.add("hidden"));$(id).classList.remove("hidden")}
 function eye(g,a,b,i){const l=g[a],r=g[b],p=g[i],w=Math.hypot(r.x-l.x,r.y-l.y);return((p.x-l.x)*(r.x-l.x)+(p.y-l.y)*(r.y-l.y))/(w*w)}
 function sample(res){const f=res.faceLandmarks?.[0];if(!f)return{issue:"face"};const l=eye(f,33,133,468),r=eye(f,362,263,473);return{t:performance.now(),g:(l+r)/2,issue:""}}
-async function init(){S.stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"user",width:{ideal:640},height:{ideal:480}},audio:false});$("video").srcObject=S.stream;await $("video").play();const fs=await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22/wasm");S.landmarker=await FaceLandmarker.createFromOptions(fs,{baseOptions:{modelAssetPath:MODEL},runningMode:"VIDEO",numFaces:1});$("setupState").textContent="已启用前摄，请保持头部不动";$("calibrate").disabled=false;requestAnimationFrame(track)}
+async function init(){
+  if(!navigator.mediaDevices?.getUserMedia) throw Error("当前浏览器不支持摄像头，请在 Safari 或 Chrome 中打开 HTTPS 地址");
+  S.stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"user"},width:{ideal:640},height:{ideal:480}},audio:false});
+  $("video").srcObject=S.stream;
+  await $("video").play();
+  const fs=await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22-rc.20250304/wasm");
+  S.landmarker=await FaceLandmarker.createFromOptions(fs,{baseOptions:{modelAssetPath:MODEL},runningMode:"VIDEO",numFaces:1});
+  $("setupState").textContent="已启用前摄，请保持头部不动";
+  $("calibrate").disabled=false;
+  requestAnimationFrame(track);
+}
 function track(){if($("video").videoWidth){const f=sample(S.landmarker.detectForVideo($("video"),performance.now()));if(S.recording)S.frames.push(f);S.latest=f}requestAnimationFrame(track)}
 function med(a){a=[...a].sort((x,y)=>x-y);return a.length?a[Math.floor(a.length/2)]:NaN}
 function fit(gs){const rows=gs.map(g=>g.filter(f=>!f.issue));if(rows.some(x=>x.length<4))throw Error("有效帧不足，请增加光线并保持脸部正对手机");let[c,l,r]=rows.map(x=>med(x.map(y=>y.g)));let weak=false;if((l-c)*(r-c)>=0||Math.min(Math.abs(l-c),Math.abs(r-c))<.003){weak=true;l=c-.08;r=c+.08}return{c,l,r,weak}}
@@ -22,7 +34,19 @@ async function phase(ms,fix,side,e,key){e[key]=performance.now();$("stimDot").st
 async function run(blockNo){$("blockPanel").style.display="none";const p=P[S.task],n=blockNo?24:8,sides=Array.from({length:n},(_,i)=>i%2?1:-1).sort(()=>Math.random()-.5);S.frames=[];S.recording=true;for(let i=0;i<n;i++){const tr={block:blockNo,index:i+1,side:sides[i],expected:S.task==="anti"?-sides[i]:sides[i],events:{}};await phase(random(p.fix),true,0,tr.events,"fix");if(S.task==="memory"){await phase(p.cue,true,tr.side,tr.events,"cue");await phase(p.delay,true,0,tr.events,"delay")}await phase(p.response,false,S.task==="anti"?tr.side:0,tr.events,"go");if(p.feedback)await phase(p.feedback,false,tr.side,tr.events,"feedback");await phase(random(p.iti),false,0,tr.events,"iti");tr.events.end=tr.events.feedback||tr.events.iti;tr.status=score(tr);S.trials.push(tr)}S.recording=false;if(blockNo<2)block(blockNo+1);else{S.stream.getTracks().forEach(t=>t.stop());report()}}
 function report(){show("report");const rows=S.trials.filter(x=>x.block),ok=rows.filter(x=>x.status==="correct"||x.status==="wrong"),c=ok.filter(x=>x.status==="correct").length;$("reportBody").innerHTML="<p>受试者编号："+$("subject").value+"</p><p>任务："+P[S.task].name+"</p><div class=metric>"+(ok.length?Math.round(c/ok.length*100):0)+"%</div><p>方向正确 "+c+" 次 / 可判定 "+ok.length+" 次</p><p class="+(ok.length<6?"bad":"") +">"+(ok.length<6?"可判定次数较少，请结合追踪质量解释。":"本次正式试次已完成。")+"</p>"}
 function download(name,text,type){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click()}
-$("start").onclick=async()=>{if(!$("subject").value.trim()||!$("date").value||!$("sex").value||!/^[0-9]{1,3}$/.test($("age").value)||!$("consent").checked){$("homeError").textContent="请填写完整受试者信息并同意使用前摄";return}show("setup");try{await init()}catch(e){$("setupState").textContent="摄像头或模型加载失败："+e.message}};
+$("start").onclick=async()=>{
+  if(!$("subject").value.trim()||!$("date").value||!$("sex").value||!/^[0-9]{1,3}$/.test($("age").value)||!$("consent").checked){$("homeError").textContent="请填写完整受试者信息并同意使用前摄";return}
+  $("start").disabled=true;
+  $("start").textContent="正在启用前摄…";
+  show("setup");
+  try{await init()}
+  catch(e){
+    S.stream?.getTracks().forEach(t=>t.stop());
+    $("setupState").textContent="摄像头或模型加载失败："+(e?.message||e);
+    $("start").disabled=false;
+    $("start").textContent="启用前摄并开始";
+  }
+};
 $("calibrate").onclick=calibrate;
 $("stopSetup").onclick=()=>{S.stream?.getTracks().forEach(t=>t.stop());show("home")};$("backHome").onclick=()=>show("home");
 $("downloadJson").onclick=()=>download("gaze-"+Date.now()+".json",JSON.stringify({subject:$("subject").value,date:$("date").value,sex:$("sex").value,age:$("age").value,task:S.task,calibration:S.cal,trials:S.trials},null,2),"application/json");
