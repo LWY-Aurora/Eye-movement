@@ -29,3 +29,4 @@ create policy "anonymous can insert gaze sessions"
   to anon
   with check (true);
 
+
